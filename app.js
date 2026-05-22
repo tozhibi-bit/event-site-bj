@@ -122,16 +122,19 @@ form.addEventListener('submit', async e => {
   setSubmitting(true);
   formMessage.classList.add('hidden');
 
+  const attendanceType = document.querySelector('input[name="attendanceType"]:checked')?.value || '';
+
   const payload = {
-    action:        'register',
-    eventId:       document.getElementById('field-event-id').value,
-    eventTitle:    document.getElementById('field-event-title').value,
-    eventDate:     document.getElementById('field-event-date').value,
-    eventTime:     document.getElementById('field-event-time').value,
-    eventLocation: document.getElementById('field-event-location').value,
-    name:          document.getElementById('field-name').value.trim(),
-    email:         document.getElementById('field-email').value.trim(),
-    note:          document.getElementById('field-note').value.trim(),
+    action:         'register',
+    eventId:        document.getElementById('field-event-id').value,
+    eventTitle:     document.getElementById('field-event-title').value,
+    eventDate:      document.getElementById('field-event-date').value,
+    eventTime:      document.getElementById('field-event-time').value,
+    eventLocation:  document.getElementById('field-event-location').value,
+    name:           document.getElementById('field-name').value.trim(),
+    email:          document.getElementById('field-email').value.trim(),
+    attendanceType: attendanceType,
+    note:           document.getElementById('field-note').value.trim(),
   };
 
   try {
@@ -163,6 +166,7 @@ function validate() {
   let ok = true;
   const name  = document.getElementById('field-name');
   const email = document.getElementById('field-email');
+  const attendance = document.querySelector('input[name="attendanceType"]:checked');
 
   if (!name.value.trim()) {
     showFieldError(name, 'error-name', 'お名前を入力してください');
@@ -175,6 +179,10 @@ function validate() {
     showFieldError(email, 'error-email', 'メールアドレスの形式が正しくありません');
     ok = false;
   }
+  if (!attendance) {
+    document.getElementById('error-attendance').textContent = '参加方法を選択してください';
+    ok = false;
+  }
   return ok;
 }
 
@@ -185,6 +193,8 @@ function showFieldError(input, errorId, msg) {
 function clearErrors() {
   document.querySelectorAll('.form-input, .form-textarea').forEach(el => el.classList.remove('invalid'));
   document.querySelectorAll('.form-error').forEach(el => el.textContent = '');
+  const attendanceError = document.getElementById('error-attendance');
+  if (attendanceError) attendanceError.textContent = '';
 }
 function showFormError(msg) {
   formMessage.className = 'form-message error';

@@ -26,10 +26,10 @@ function doPost(e) {
       return jsonResponse({ status: 'error', message: '不正なリクエストです' });
     }
 
-    const { eventId, eventTitle, eventDate, eventTime, eventLocation, name, email, note } = payload;
+    const { eventId, eventTitle, eventDate, eventTime, eventLocation, name, email, attendanceType, note } = payload;
 
     // 必須チェック
-    if (!name || !email || !eventId) {
+    if (!name || !email || !eventId || !attendanceType) {
       return jsonResponse({ status: 'error', message: '必須項目が不足しています' });
     }
 
@@ -44,7 +44,7 @@ function doPost(e) {
     }
 
     // 申込データに保存
-    saveRegistration({ eventId, eventTitle, eventDate, eventTime, eventLocation, name, email, note });
+    saveRegistration({ eventId, eventTitle, eventDate, eventTime, eventLocation, name, email, attendanceType, note });
 
     return jsonResponse({ status: 'ok' });
   } catch (err) {
@@ -118,26 +118,26 @@ function getEvents() {
 }
 
 // ── 申し込みを保存 ────────────────────────────────────────
-function saveRegistration({ eventId, eventTitle, eventDate, eventTime, eventLocation, name, email, note }) {
+function saveRegistration({ eventId, eventTitle, eventDate, eventTime, eventLocation, name, email, attendanceType, note }) {
   const ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
   let sheet   = ss.getSheetByName(SHEET_REGISTRATIONS);
 
   // シートがなければ作成
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_REGISTRATIONS);
-    sheet.appendRow(['申込日時', 'イベントID', 'イベント名', 'お名前', 'メールアドレス', '備考']);
-    sheet.getRange(1, 1, 1, 6).setFontWeight('bold');
+    sheet.appendRow(['申込日時', 'イベントID', 'イベント名', 'お名前', 'メールアドレス', '参加方法', '備考']);
+    sheet.getRange(1, 1, 1, 7).setFontWeight('bold');
   }
 
   const now = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss');
-  sheet.appendRow([now, eventId, eventTitle, name, email, note || '']);
+  sheet.appendRow([now, eventId, eventTitle, name, email, attendanceType || '', note || '']);
 
   // 申し込み完了メールを送信
-  sendConfirmationEmail({ eventTitle, eventDate, eventTime, eventLocation, name, email, note });
+  sendConfirmationEmail({ eventTitle, eventDate, eventTime, eventLocation, name, email, attendanceType, note });
 }
 
 // ── 申し込み完了メール送信 ────────────────────────────────
-function sendConfirmationEmail({ eventTitle, eventDate, eventTime, eventLocation, name, email, note }) {
+function sendConfirmationEmail({ eventTitle, eventDate, eventTime, eventLocation, name, email, attendanceType, note }) {
   const subject = `【申し込み完了】${eventTitle}`;
 
   const dateStr     = eventDate     ? eventDate.replace(/-/g, '/') : '';
@@ -153,6 +153,7 @@ function sendConfirmationEmail({ eventTitle, eventDate, eventTime, eventLocation
 　イベント名：${eventTitle}
 　日　　　時：${dateStr} ${timeStr}
 　場　　　所：${locationStr}
+　参加方法　：${attendanceType}
 　お　名　前：${name} 様
 ${note ? `　備　　　考：${note}\n` : ''}━━━━━━━━━━━━━━━━━━━━━━━
 

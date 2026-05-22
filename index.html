@@ -65,8 +65,27 @@
         </div>
 
         <div class="form-group">
+          <label class="form-label">参加方法 <span class="required">*</span></label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="attendanceType" value="会場で参加" required>
+              <span>会場で参加</span>
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="attendanceType" value="zoomでリアルタイム参加">
+              <span>zoomでリアルタイム参加</span>
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="attendanceType" value="後日アーカイブ視聴">
+              <span>後日アーカイブ視聴</span>
+            </label>
+          </div>
+          <span class="form-error" id="error-attendance"></span>
+        </div>
+
+        <div class="form-group">
           <label for="field-note" class="form-label">備考・ご質問</label>
-          <textarea id="field-note" name="note" class="form-textarea" placeholder="アレルギーや質問などあればご記入ください" rows="4"></textarea>
+          <textarea id="field-note" name="note" class="form-textarea" placeholder="質問などあればご記入ください" rows="4"></textarea>
         </div>
 
         <div id="form-message" class="form-message hidden"></div>
