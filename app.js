@@ -1,0 +1,227 @@
+// Google Apps Script Web App の URL
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbz8TEKbCCXgP7wD3v9pHbQSW7D5eg9qTEM5zydoTYf1oK4d-oKbnbn91TSwBluRxIUNRQ/exec';
+
+// ── 要素取得 ──────────────────────────────────────────────
+const eventList     = document.getElementById('event-list');
+const loadingEl     = document.getElementById('loading');
+const errorEl       = document.getElementById('error-state');
+const emptyEl       = document.getElementById('empty-state');
+const overlay       = document.getElementById('modal-overlay');
+const modalTitle    = document.getElementById('modal-title');
+const modalDate     = document.getElementById('modal-date');
+const modalLocation = document.getElementById('modal-location');
+const form          = document.getElementById('registration-form');
+const submitBtn     = document.getElementById('submit-btn');
+const submitLabel   = document.getElementById('submit-label');
+const submitLoading = document.getElementById('submit-loading');
+const formMessage   = document.getElementById('form-message');
+const successPanel  = document.getElementById('success-panel');
+
+// ── イベント一覧の読み込み ────────────────────────────────
+async function loadEvents() {
+  try {
+    const res  = await fetch(`${GAS_URL}?action=events`);
+    const data = await res.json();
+
+    loadingEl.classList.add('hidden');
+
+    if (!data.events || data.events.length === 0) {
+      emptyEl.classList.remove('hidden');
+      return;
+    }
+
+    renderEvents(data.events);
+  } catch (e) {
+    loadingEl.classList.add('hidden');
+    errorEl.classList.remove('hidden');
+    console.error('イベント読み込みエラー:', e);
+  }
+}
+
+function renderEvents(events) {
+  eventList.innerHTML = '';
+
+  const now = new Date();
+  const upcoming = events.filter(ev => {
+    if (!ev.date) return true;
+    const dt = new Date(`${ev.date}T${ev.time || '23:59'}:00`);
+    return dt >= now;
+  });
+
+  if (upcoming.length === 0) {
+    emptyEl.classList.remove('hidden');
+    return;
+  }
+
+  upcoming.forEach(ev => {
+    const card = document.createElement('div');
+    card.className = 'event-card';
+    card.innerHTML = `
+      <span class="event-card-date">&#128197; ${formatDateTime(ev.date, ev.time)}</span>
+      <h3 class="event-card-title">${escape(ev.title)}</h3>
+      ${ev.location ? `<p class="event-card-location">&#128205; ${escape(ev.location)}</p>` : ''}
+      ${ev.description ? `<p class="event-card-desc">${escape(ev.description)}</p>` : ''}
+      <div class="event-card-footer">
+        <span></span>
+        <button class="btn-apply" data-id="${ev.id}" data-title="${escape(ev.title)}"
+          data-date="${escape(formatDateTime(ev.date, ev.time))}" data-location="${escape(ev.location || '')}"
+          data-raw-date="${ev.date}" data-raw-time="${ev.time || ''}">
+          申し込む
+        </button>
+      </div>
+    `;
+    eventList.appendChild(card);
+  });
+
+  eventList.querySelectorAll('.btn-apply').forEach(btn => {
+    btn.addEventListener('click', () => openModal(btn.dataset));
+  });
+}
+
+// ── モーダル ──────────────────────────────────────────────
+function openModal({ id, title, date, location, rawDate, rawTime }) {
+  document.getElementById('field-event-id').value       = id;
+  document.getElementById('field-event-title').value    = title;
+  document.getElementById('field-event-date').value     = rawDate  || '';
+  document.getElementById('field-event-time').value     = rawTime  || '';
+  document.getElementById('field-event-location').value = location || '';
+  modalTitle.textContent    = title;
+  modalDate.innerHTML       = date     ? `&#128197; ${date}`     : '';
+  modalLocation.innerHTML   = location ? `&#128205; ${location}` : '';
+
+  form.reset();
+  clearErrors();
+  formMessage.classList.add('hidden');
+  successPanel.classList.add('hidden');
+  form.classList.remove('hidden');
+
+  const saved = loadProfile();
+  if (saved.name)  document.getElementById('field-name').value  = saved.name;
+  if (saved.email) document.getElementById('field-email').value = saved.email;
+
+  overlay.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  document.getElementById(saved.name ? 'field-note' : 'field-name').focus();
+}
+
+function closeModal() {
+  overlay.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+document.getElementById('modal-close').addEventListener('click', closeModal);
+document.getElementById('back-btn').addEventListener('click', closeModal);
+overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// ── フォーム送信 ──────────────────────────────────────────
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!validate()) return;
+
+  setSubmitting(true);
+  formMessage.classList.add('hidden');
+
+  const payload = {
+    action:        'register',
+    eventId:       document.getElementById('field-event-id').value,
+    eventTitle:    document.getElementById('field-event-title').value,
+    eventDate:     document.getElementById('field-event-date').value,
+    eventTime:     document.getElementById('field-event-time').value,
+    eventLocation: document.getElementById('field-event-location').value,
+    name:          document.getElementById('field-name').value.trim(),
+    email:         document.getElementById('field-email').value.trim(),
+    note:          document.getElementById('field-note').value.trim(),
+  };
+
+  try {
+    const res  = await fetch(GAS_URL, {
+      method:  'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body:    JSON.stringify(payload),
+    });
+    const data = await res.json();
+
+    if (data.status === 'ok') {
+      saveProfile(payload.name, payload.email);
+      form.classList.add('hidden');
+      successPanel.classList.remove('hidden');
+    } else {
+      showFormError(data.message || '送信に失敗しました。もう一度お試しください。');
+    }
+  } catch (err) {
+    showFormError('通信エラーが発生しました。インターネット接続を確認してください。');
+    console.error('送信エラー:', err);
+  } finally {
+    setSubmitting(false);
+  }
+});
+
+// ── バリデーション ────────────────────────────────────────
+function validate() {
+  clearErrors();
+  let ok = true;
+  const name  = document.getElementById('field-name');
+  const email = document.getElementById('field-email');
+
+  if (!name.value.trim()) {
+    showFieldError(name, 'error-name', 'お名前を入力してください');
+    ok = false;
+  }
+  if (!email.value.trim()) {
+    showFieldError(email, 'error-email', 'メールアドレスを入力してください');
+    ok = false;
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) {
+    showFieldError(email, 'error-email', 'メールアドレスの形式が正しくありません');
+    ok = false;
+  }
+  return ok;
+}
+
+function showFieldError(input, errorId, msg) {
+  input.classList.add('invalid');
+  document.getElementById(errorId).textContent = msg;
+}
+function clearErrors() {
+  document.querySelectorAll('.form-input, .form-textarea').forEach(el => el.classList.remove('invalid'));
+  document.querySelectorAll('.form-error').forEach(el => el.textContent = '');
+}
+function showFormError(msg) {
+  formMessage.className = 'form-message error';
+  formMessage.textContent = msg;
+  formMessage.classList.remove('hidden');
+}
+
+// ── UI ヘルパー ───────────────────────────────────────────
+function setSubmitting(loading) {
+  submitBtn.disabled = loading;
+  submitLabel.classList.toggle('hidden', loading);
+  submitLoading.classList.toggle('hidden', !loading);
+}
+
+function formatDateTime(dateStr, timeStr) {
+  if (!dateStr) return '';
+  const d = new Date(`${dateStr}T${timeStr || '00:00'}:00`);
+  if (isNaN(d)) return dateStr;
+  const datePart = d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+  if (!timeStr) return datePart;
+  const timePart = d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  return `${datePart} ${timePart}〜`;
+}
+
+function escape(str) {
+  return String(str ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+// ── プロフィール保存（localStorage） ─────────────────────
+function saveProfile(name, email) {
+  try { localStorage.setItem('event_profile', JSON.stringify({ name, email })); } catch(e) {}
+}
+function loadProfile() {
+  try { return JSON.parse(localStorage.getItem('event_profile')) || {}; } catch(e) { return {}; }
+}
+
+// ── 起動 ─────────────────────────────────────────────────
+loadEvents();
